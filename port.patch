@@ -1,0 +1,717 @@
+diff --git a/docs/6player-audit.md b/docs/6player-audit.md
+new file mode 100644
+index 0000000..f7360f6
+--- /dev/null
++++ b/docs/6player-audit.md
+@@ -0,0 +1,66 @@
++# Local VS capacity audit
++
++US port at 92009f4. Search inventory below is from the unmodified decomp. Line counts include comments. Recheck implicit arrays and ARRAY_COUNT loops when changing capacity.
++
++## Runtime and binary boundaries
++
++- gm/gmdef.h sets both capacity and the no-attacker sentinel. sc/sctypes.h has runtime player blocks and two per-opponent totals. Explicitly initialize added slots as Not in scmanager.c because zero means human. Keep the stage file MPGroundData.emblem_colors at four entries. Its following bytes belong to the ROM. Replace CPU one-past access in ifcommon.c.
++- LBBackupData stores records by fighter, not controller port. Leave serialized fields alone. sys/netinput, netreplay and netsync use capacity-dependent structures. Treat the fork as offline only and do not exchange replays with stock.
++- ft/fighter.h declares detection arrays with literal four. Update to match ftmain.c. gr/grvars.h players_tt and players_ga index fighters. Do not grow four attack collisions, line_data, gr_desc, four timer digits or four GameCube sockets. ftcomputer.c walks the fighter list. gmcamera.c allocates a camera array by capacity. Test distant fighters in Sector Z.
++- itdef.h and wpdef.h default team 4 conflicts with P5. efmanager.c dead explosion scripts use two banks of four. ftcommonrebirth.c has four halo offsets. mpcollision.c map object IDs after P4 are unrelated objects. Check floor support for both additions.
++- Keep 1P enemy rotation, training, demo and original VS picker geometry at four. mnplayersvs.c also copies via ARRAY_COUNT of destination players, which will exceed the four source panels. Separate CPU sprite ID 4 from color sentinel. ifcommon.c has implicit four-position, emblem, stock and five-color arrays. mnvsresults.c sizes scores by capacity but uses fixed screen positions and ROM graphics. Check ties and sudden death in scvsbattle.c.
++- Both PR/os.h and libultra/os.h need matching MAXCONTROLLERS. osContInit starts with zero mask and delegates to ControlDeck. Check status, query and pad buffers throughout. ConnectedPhysicalDeviceManager and InputEditorWindow loop to four. Expand TapJump, CStickSmash, DPadJump and AnalogRemap keys alongside the menu. port.cpp legacy migration only concerns old ports.
++
++## Original GMCOMMON_PLAYERS_MAX references per file
++- decomp/src/ef/efmanager.c:1
++- decomp/src/ft/ftcommon/ftcommoncapture.c:2
++- decomp/src/ft/ftcommon/ftcommondead.c:1
++- decomp/src/ft/ftcommon/ftcommonsleep.c:2
++- decomp/src/ft/ftcommon/ftcommontarucann.c:1
++- decomp/src/ft/ftcommon/ftcommonthrown2.c:1
++- decomp/src/ft/ftcommon/ftcommontwister.c:1
++- decomp/src/ft/ftmain.c:6
++- decomp/src/ft/ftparam.c:1
++- decomp/src/gm/gmcamera.c:1
++- decomp/src/gm/gmdef.h:1
++- decomp/src/gm/gmrumble.c:4
++- decomp/src/if/ifcommon.c:9
++- decomp/src/it/itcommon/itmball.c:1
++- decomp/src/it/itcommon/itmsbomb.c:1
++- decomp/src/it/itdef.h:1
++- decomp/src/mn/mnplayers/mnplayers1pbonus.c:6
++- decomp/src/mn/mnplayers/mnplayers1pgame.c:5
++- decomp/src/mn/mnplayers/mnplayers1ptraining.c:14
++- decomp/src/mn/mnplayers/mnplayersvs.c:31
++- decomp/src/mn/mnvsmode/mnvsmode.c:2
++- decomp/src/mn/mnvsmode/mnvsresults.c:23
++- decomp/src/mp/mpcollision.c:2
++- decomp/src/mp/mptypes.h:1
++- decomp/src/sc/sc1pmode/sc1pbonusstage.c:1
++- decomp/src/sc/sc1pmode/sc1pgame.c:6
++- decomp/src/sc/sc1pmode/sc1pmanager.c:4
++- decomp/src/sc/sc1pmode/sc1ptrainingmode.c:1
++- decomp/src/sc/sccommon/scautodemo.c:1
++- decomp/src/sc/sccommon/scvsbattle.c:4
++- decomp/src/sc/scmanager.c:3
++- decomp/src/sc/sctypes.h:4
++- decomp/src/sys/controller.c:3
++- decomp/src/sys/netreplay.c:2
++- decomp/src/sys/netsync.c:13
++- decomp/src/wp/wpdef.h:1
++
++## Additional findings
++
++ifCommonBattleInitPlacement uses members[5] indexed by port in free-for-all. Grow this before enabling P6. The results scene also allocates just four fighter models. Keep its original presentation for up to four original slots.
++## Implementation checks on six-players
++
++The baseline search found 161 matching lines including comments. The counts above cover the decomp source. The search also included fixed-size arrays, implicit initializer sizes, player and color indices, and loops controlled by ARRAY_COUNT.
++
++- Runtime actors, battle data and scoring now allow six. Stock placement used a hidden five-element members array. Its replacement follows capacity. gmcamera.c also had a separate count-indexed zoom range ending at four. The new entries add framing margin, especially for tall fighters on upper platforms.
++- efmanager.c now has six shield colors, two extra heavy impact colors and death effect tints. The material animation and particle script remain ROM banks of four. Extra ports reuse two existing scripts. The four recorded player number voice samples stay unchanged. Extra humans get the generic defeated cue.
++- Ground map data keeps four original starts. Additional starts interpolate adjacent outer pairs, then project to a floor. Halo positions stay centered in six-player matches. All twelve VS maps produced six distinct recorded coordinates. The forced simultaneous KO suite saw every slot enter and exit the halo state.
++- Six logical ports flow through the Windows game backend, ControlDeck, pad conversion, osContGetQuery, controller state and Input Editor. GuiWindow.cpp's four-iteration loop draws a rectangle, unrelated to ports. ControllerConfiguration and six rows of enhancement keys remain per-port in shared mode. Separate devices use a session snapshot of P1 buttons and left stick.
++- The default four panels still supply P1–P4. The extra slots are rebuilt at VS handoff. They have direct join controls and settings. VSmode's costume selection still operates on four original panels and outfit indices. Extra outfits use ftParamGetCostumeCommonID and ftParamGetCostumeTeamID. Extended results use the original place functions with a separate UI. Normal four-player results and the tie special case still use four positions.
++- No changes to save declarations or serialization. Extended results do not run the four-player record and unlock routines. A separate build folder isolates the generated save. Test logs, screenshots and ROM-derived files are outside version control.
++
++See MORNING_REPORT.md for commands and verification limits.
+diff --git a/port/enhancements/AnalogRemap.cpp b/port/enhancements/AnalogRemap.cpp
+index 014c765..c2b1acd 100644
+--- a/port/enhancements/AnalogRemap.cpp
++++ b/port/enhancements/AnalogRemap.cpp
+@@ -28,18 +28,24 @@ constexpr const char* kAnalogRemapEnableCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.AnalogRemap.P2.Enabled",
+     "gEnhancements.AnalogRemap.P3.Enabled",
+     "gEnhancements.AnalogRemap.P4.Enabled",
++    "gEnhancements.AnalogRemap.P5.Enabled",
++    "gEnhancements.AnalogRemap.P6.Enabled",
+ };
+ constexpr const char* kAnalogRemapDeadzoneCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.AnalogRemap.P1.Deadzone",
+     "gEnhancements.AnalogRemap.P2.Deadzone",
+     "gEnhancements.AnalogRemap.P3.Deadzone",
+     "gEnhancements.AnalogRemap.P4.Deadzone",
++    "gEnhancements.AnalogRemap.P5.Deadzone",
++    "gEnhancements.AnalogRemap.P6.Deadzone",
+ };
+ constexpr const char* kAnalogRemapRangeCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.AnalogRemap.P1.Range",
+     "gEnhancements.AnalogRemap.P2.Range",
+     "gEnhancements.AnalogRemap.P3.Range",
+     "gEnhancements.AnalogRemap.P4.Range",
++    "gEnhancements.AnalogRemap.P5.Range",
++    "gEnhancements.AnalogRemap.P6.Range",
+ };
+ 
+ constexpr float kAnalogRemapDeadzoneDefault = 0.10f;
+diff --git a/port/enhancements/CStickSmash.cpp b/port/enhancements/CStickSmash.cpp
+index ac1a747..c877c37 100644
+--- a/port/enhancements/CStickSmash.cpp
++++ b/port/enhancements/CStickSmash.cpp
+@@ -10,6 +10,8 @@ constexpr const char* kCStickSmashCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.CStickSmash.P2",
+     "gEnhancements.CStickSmash.P3",
+     "gEnhancements.CStickSmash.P4",
++    "gEnhancements.CStickSmash.P5",
++    "gEnhancements.CStickSmash.P6",
+ };
+ 
+ } // namespace
+diff --git a/port/enhancements/DPadJump.cpp b/port/enhancements/DPadJump.cpp
+index 68a3c44..8ab19e8 100644
+--- a/port/enhancements/DPadJump.cpp
++++ b/port/enhancements/DPadJump.cpp
+@@ -10,6 +10,8 @@ constexpr const char* kDPadJumpCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.DPadJump.P2",
+     "gEnhancements.DPadJump.P3",
+     "gEnhancements.DPadJump.P4",
++    "gEnhancements.DPadJump.P5",
++    "gEnhancements.DPadJump.P6",
+ };
+ 
+ } // namespace
+diff --git a/port/enhancements/TapJump.cpp b/port/enhancements/TapJump.cpp
+index bc26e32..c27dfac 100644
+--- a/port/enhancements/TapJump.cpp
++++ b/port/enhancements/TapJump.cpp
+@@ -9,6 +9,8 @@ constexpr const char* kTapJumpCVars[PORT_ENHANCEMENT_MAX_PLAYERS] = {
+     "gEnhancements.TapJumpDisabled.P2",
+     "gEnhancements.TapJumpDisabled.P3",
+     "gEnhancements.TapJumpDisabled.P4",
++    "gEnhancements.TapJumpDisabled.P5",
++    "gEnhancements.TapJumpDisabled.P6",
+ };
+ 
+ } // namespace
+diff --git a/port/enhancements/enhancements.h b/port/enhancements/enhancements.h
+index ca7c753..b935ec6 100644
+--- a/port/enhancements/enhancements.h
++++ b/port/enhancements/enhancements.h
+@@ -7,7 +7,7 @@
+ extern "C" {
+ #endif
+ 
+-#define PORT_ENHANCEMENT_MAX_PLAYERS 4
++#define PORT_ENHANCEMENT_MAX_PLAYERS 6
+ 
+ int port_enhancement_tap_jump_disabled(int player_index);
+ 
+diff --git a/port/gui/PortMenu.cpp b/port/gui/PortMenu.cpp
+index bfce6b8..a99b052 100644
+--- a/port/gui/PortMenu.cpp
++++ b/port/gui/PortMenu.cpp
+@@ -6,6 +6,12 @@
+ // Licensed under the MIT License; see LICENSE at repository root.
+ 
+ #include "PortMenu.h"
++#if defined(_WIN32) && !defined(BATTLESHIP_UWP)
++#include <windows.h>
++#include <libultraship/libultraship.h>
++#include <ship/controller/LocalKeyboards.h>
++#include <ship/controller/controldevice/controller/mapping/keyboard/KeyboardKeyToAnyMapping.h>
++#endif
+ 
+ #include "Compat.h"
+ #include "../enhancements/enhancements.h"
+@@ -794,6 +800,81 @@ PortMenu::PortMenu()
+     : Menu("gOpenPortMenu", "Port Menu", 0, UIWidgets::Colors::LightBlue) {
+ }
+ 
++#if defined(_WIN32) && !defined(BATTLESHIP_UWP)
++static bool claimError = false;
++static void SetSeparateKeyboards(bool enable) {
++    auto ctx = Ship::Context::GetInstance();
++    auto deck = ctx->GetControlDeck();
++    auto& slots = Ship::LocalKeyboards::Instance();
++    deck->ProcessKeyboardEvent(Ship::LUS_KB_EVENT_ALL_KEYS_UP, Ship::LUS_KB_ESCAPE);
++    claimError = false;
++    if (!enable) {
++        if (slots.Active()) {
++            RAWINPUTDEVICE remove{1, 6, RIDEV_REMOVE, nullptr};
++            RegisterRawInputDevices(&remove, 1, sizeof(remove));
++        }
++        slots.Stop();
++        return;
++    }
++    // Snapshot P1's keyboard bindings only. Leave the merged preset and
++    // all non-keyboard devices intact when switching modes.
++    Ship::LocalKeyboards::Layout keys;
++    auto p1 = deck->GetControllerByPort(0);
++    auto collect = [&](const auto& mappings, uint32_t mask) {
++        for (auto& [id, mapping] : mappings) {
++            auto key = std::dynamic_pointer_cast<Ship::KeyboardKeyToAnyMapping>(mapping);
++            if (key) keys[key->GetScancode()] |= mask;
++        }
++    };
++    for (auto& [mask, button] : p1->GetAllButtons()) collect(button->GetAllButtonMappings(), mask);
++    const uint32_t directions[] = { BTN_STICKLEFT, BTN_STICKRIGHT, BTN_STICKUP, BTN_STICKDOWN };
++    for (auto& [direction, mappings] : p1->GetLeftStick()->GetAllAxisDirectionMappings())
++        collect(mappings, directions[direction]);
++    // Keyboard usage page 1, usage 6. Foreground only, session only.
++    RAWINPUTDEVICE device{1, 6, RIDEV_DEVNOTIFY, GetActiveWindow()};
++    if (keys.empty() || ctx->GetWindow()->GetWindowBackend() != Ship::WindowBackend::FAST3D_DXGI_DX11 ||
++        !device.hwndTarget || !RegisterRawInputDevices(&device, 1, sizeof(device))) {
++        SetSeparateKeyboards(false);
++        claimError = true;
++        return;
++    }
++    slots.Begin(std::move(keys));
++}
++
++static void DrawKeyboardClaims() {
++    auto& slots = Ship::LocalKeyboards::Instance();
++    if (std::getenv("SSB64_SMOKE_RAW") && std::getenv("SSB64_SMOKE_VS")) {
++        static bool tested = false;
++        if (!tested) {
++            tested = true;
++            SetSeparateKeyboards(true);
++        }
++    }
++    int next = slots.Next();
++    if ((!next && !claimError) || Ship::Context::GetInstance()->GetWindow()->GetGui()->GetMenuOrMenubarVisible()) return;
++    auto view = ImGui::GetMainViewport();
++    auto draw = ImGui::GetForegroundDrawList();
++    auto center = view->GetCenter();
++    float s = (std::min)(view->Size.x/640.f,view->Size.y/480.f);
++    auto pt = [&](float x, float y) { return ImVec2(center.x+x*s, center.y+y*s); };
++    draw->AddRectFilled(view->Pos, {view->Pos.x+view->Size.x,view->Pos.y+view->Size.y},IM_COL32(4,9,18,195));
++    draw->AddRectFilled(pt(-270,-109),pt(270,109),IM_COL32(20,28,46,255),12*s);
++    auto line = [&](float y, float size, ImU32 tint, std::string text) {
++        draw->AddText(ImGui::GetFont(),size*s,pt(-245,y),tint,text.c_str());
++    };
++    line(-86,18,IM_COL32(107,215,247,255),"LOCAL VS    /    USB KEYBOARDS");
++    if (claimError) {
++        line(-39,21,IM_COL32_WHITE,"Could not start keyboard assignment");
++        line(5,16,IM_COL32_WHITE,"Use DirectX 11 and map keys for Port 1.");
++    } else {
++        line(-39,25,IM_COL32_WHITE,fmt::format("Player {}   Press a key to join",next));
++        line(5,17,IM_COL32_WHITE,"Use a different keyboard for each player.");
++        line(32,16,IM_COL32_WHITE,"All six use the Port 1 keyboard layout.");
++    }
++    line(72,15,IM_COL32(172,186,211,255),"Esc > Settings > Extra VS Players > Shared keyboard");
++}
++#endif
++
+ void PortMenu::AddMenuSettings() {
+     AddMenuEntry("Settings", CVAR_SETTING("Menu.SettingsSidebarSection"));
+     AddSidebarEntry("Settings", "General", 2);
+@@ -1185,6 +1266,49 @@ void PortMenu::AddMenuSettings() {
+         .HideInSearch(true)
+         .Options(WindowButtonOptions().Tooltip("Toggles the controller configuration window."));
+ 
++    path.sidebarName = "Extra VS Players";
++    path.column = SECTION_COLUMN_1;
++    AddSidebarEntry("Settings", "Extra VS Players", 1);
++#if defined(_WIN32) && !defined(BATTLESHIP_UWP)
++    AddWidget(path, "Claim six keyboards", WIDGET_BUTTON)
++        .RaceDisable(false)
++        .Callback([](WidgetInfo&) { SetSeparateKeyboards(true); })
++        .Options(ButtonOptions().Tooltip("DirectX 11. Close this menu, then press a key on each keyboard in player order. Copies Port 1 bindings."));
++    AddWidget(path, "Shared keyboard", WIDGET_BUTTON)
++        .RaceDisable(false)
++        .Callback([](WidgetInfo&) { SetSeparateKeyboards(false); })
++        .Options(ButtonOptions().Tooltip("Cancel assignments and use the six Input Editor layouts."));
++#endif
++    AddWidget(path, "Fill empty slots with CPUs", WIDGET_CVAR_CHECKBOX)
++        .CVar("gLocalVS.Fill")
++        .RaceDisable(false)
++        .Options(CheckboxOptions().Tooltip("Fill all unused VS slots with level 9 CPUs when starting the match."));
++    static const std::map<int32_t, const char*> kinds = {{0,"Off"},{1,"Human"},{2,"CPU"}};
++    static const std::map<int32_t, const char*> fighters = {
++        {0,"Mario"},{1,"Fox"},{2,"Donkey Kong"},{3,"Samus"},{4,"Luigi"},{5,"Link"},
++        {6,"Yoshi"},{7,"Captain Falcon"},{8,"Kirby"},{9,"Pikachu"},{10,"Jigglypuff"},{11,"Ness"}};
++    static const std::map<int32_t, const char*> outfits = {{0,"1"},{1,"2"},{2,"3"},{3,"4"}};
++    static const std::map<int32_t, const char*> teams = {{0,"Red"},{1,"Blue"},{2,"Green"}};
++    static const std::map<int32_t, const char*> levels = {
++        {0,"1"},{1,"2"},{2,"3"},{3,"4"},{4,"5"},{5,"6"},{6,"7"},{7,"8"},{8,"9"}};
++    for (int player = 5; player <= 6; ++player) {
++        AddWidget(path, fmt::format("Player {}  /  VS only", player), WIDGET_SEPARATOR_TEXT);
++        static std::map<std::string, std::string> keys;
++        auto addChoice = [&](const char* field, const auto& choices, int initial) {
++            auto key = fmt::format("gLocalVS.P{}.{}", player, field);
++            auto stored = keys.emplace(key, key).first;
++            AddWidget(path, fmt::format("{} (P{})", field, player), WIDGET_CVAR_COMBOBOX)
++                .CVar(stored->second.c_str())
++                .RaceDisable(false)
++                .Options(ComboboxOptions().ComboMap(choices).DefaultIndex(initial));
++        };
++        addChoice("Control", kinds, 0);
++        addChoice("Fighter", fighters, player-1);
++        addChoice("Costume", outfits, 0);
++        addChoice("Team", teams, player-5);
++        addChoice("Level", levels, 8);
++    }
++
+     // --- Controls sidebar: per-player input remapping ---
+     path.sidebarName = "Control Enhancements";
+     path.column = SECTION_COLUMN_1;
+@@ -1859,7 +1983,109 @@ void PortMenu::UpdateElement() {
+     Ship::Menu::UpdateElement();
+ }
+ 
++extern "C" int port_local_vs_fill() {
++    return CVarGetInteger("gLocalVS.Fill", 0) != 0;
++}
++
++extern "C" int port_local_vs_option(int slot, const char* field, int fallback, int maxValue) {
++    auto name = fmt::format("gLocalVS.P{}.{}", slot + 1, field);
++    int value = CVarGetInteger(name.c_str(), fallback);
++    return value >= 0 && value <= maxValue ? value : fallback;
++}
++
++static bool showExtraSlots = false;
++static bool showTeams = false;
++extern "C" void port_local_vs_strip(int visible, int teams) {
++    showExtraSlots = visible != 0;
++    showTeams = teams != 0;
++}
++
++extern "C" void port_local_vs_change(int slot, const char* field, int value) {
++    auto key = fmt::format("gLocalVS.P{}.{}", slot + 1, field);
++    CVarSetInteger(key.c_str(), value);
++    Ship::Context::GetInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
++}
++
++static const char* localFighters[] = {"Mario","Fox","Donkey Kong","Samus","Luigi","Link","Yoshi",
++                                      "Captain Falcon","Kirby","Pikachu","Jigglypuff","Ness"};
++
++static void DrawExtraSlots() {
++    if (!showExtraSlots) return;
++    auto view = ImGui::GetMainViewport();
++    auto draw = ImGui::GetForegroundDrawList();
++    float h = view->Size.y * 0.055f;
++    float w = view->Size.x * 0.5f;
++    float y = view->Pos.y + view->Size.y - h;
++    for (int i = 4; i < 6; ++i) {
++        int kind = port_local_vs_option(i, "Control", 0, 2);
++        int fighter = port_local_vs_option(i, "Fighter", i, 11);
++        const char* teams[] = {"Red","Blue","Green"};
++        auto detail = showTeams ? std::string(teams[port_local_vs_option(i,"Team",i-4,2)]) :
++            fmt::format("Color {}", 1 + port_local_vs_option(i,"Costume",0,3));
++        auto text = kind ? fmt::format("P{}   {}{}   /   {}",i+1,kind == 2 ? "CPU " : "",localFighters[fighter],detail) :
++                           fmt::format("P{}   Start to join",i+1);
++        float x = view->Pos.x + (i-4)*w;
++        ImU32 tint = i == 4 ? IM_COL32(255,154,60,255) : IM_COL32(64,231,254,255);
++        draw->AddRectFilled({x,y},{x+w,y+h},IM_COL32(15,19,29,245));
++        draw->AddRectFilled({x,y},{x+4,y+h},tint);
++        float size = (std::min)(h*0.68f,w/19.f);
++        draw->AddText(ImGui::GetFont(),size,{x+12,y+(h-size)/2},tint,text.c_str());
++    }
++}
++
++struct LocalResult {
++    int fighter, team, kos, falls, place;
++    bool present;
++};
++static LocalResult localResults[6]{};
++extern "C" void port_local_result(int slot, int fighter, int team, int kos, int falls, int place) {
++    if (slot < 0) {
++        for (auto& row : localResults) row = {};
++    } else if (slot < 6) {
++        localResults[slot] = {fighter, team, kos, falls, place, true};
++    }
++}
++
++static void DrawLocalResults() {
++    if (!localResults[4].present && !localResults[5].present) return;
++    const ImU32 colors[] = {IM_COL32(255,103,99,255), IM_COL32(121,155,255,255), IM_COL32(255,216,72,255),
++                            IM_COL32(105,226,136,255), IM_COL32(255,145,45,255), IM_COL32(35,228,251,255)};
++    auto view = ImGui::GetMainViewport();
++    auto draw = ImGui::GetForegroundDrawList();
++    float scale = (std::min)(view->Size.x / 800.f, view->Size.y / 520.f);
++    auto point = [&](float x, float y) {
++        return ImVec2(view->GetCenter().x + x*scale, view->GetCenter().y + y*scale);
++    };
++    auto label = [&](float x, float y, const std::string& s, ImU32 ink = IM_COL32_WHITE, float size = 21.f) {
++        draw->AddText(ImGui::GetFont(), size*scale, point(x,y), ink, s.c_str());
++    };
++    draw->AddRectFilled(point(-380,-240),point(380,240),IM_COL32(18,25,43,255),10*scale);
++    label(-340,-210,"VS Results",IM_COL32_WHITE,32);
++    label(-340,-150,"Fighter");
++    label(10,-150,"KOs");
++    label(100,-150,"Falls");
++    label(200,-150,"Net");
++    label(280,-150,"Rank");
++    for (int i=0; i<6; ++i) {
++        auto r = localResults[i];
++        if (!r.present) continue;
++        int tint = r.team < 0 ? i : (r.team == 2 ? 3 : r.team);
++        float y = -105.f + i*44.f;
++        label(-340,y,fmt::format("P{}   {}",i+1,r.fighter >= 0 && r.fighter < 12 ? localFighters[r.fighter] : "?"),colors[tint]);
++        label(10,y,std::to_string(r.kos));
++        label(100,y,std::to_string(r.falls));
++        label(200,y,std::to_string(r.kos-r.falls));
++        label(280,y,r.place < 0 ? "-" : fmt::format("#{}", r.place+1),colors[tint]);
++    }
++    label(-340,185,"Press Start to return to character select",IM_COL32(175,190,217,255),18);
++}
++
+ void PortMenu::Draw() {
++    DrawLocalResults();
++    DrawExtraSlots();
++#if defined(_WIN32) && !defined(BATTLESHIP_UWP)
++    DrawKeyboardClaims();
++#endif
+     Ship::Menu::Draw();
+ }
+ 
+diff --git a/port/port.cpp b/port/port.cpp
+index c30a7dc..e59ac72 100644
+--- a/port/port.cpp
++++ b/port/port.cpp
+@@ -9,6 +9,7 @@
+ #include "gameloop.h"
+ 
+ #include <libultraship/libultraship.h>
++#include <ship/controller/LocalKeyboards.h>
+ #include <SDL2/SDL.h>
+ #include <libultraship/controller/controldeck/ControlDeck.h>
+ #include <fast/Fast3dWindow.h>
+@@ -312,23 +313,21 @@ static void portLogMsvcCxxThrow(EXCEPTION_POINTERS* info)
+ 	                           (imgBase + (uint32_t)ct->pType);
+ 	const char* tname = ti ? ti->name() : "(null)";
+ 
+-	// Most std exceptions live at offset 0 in the catchable layout (single
+-	// inheritance, no virtual bases). For multi-inherit / virtual-base
+-	// types this would need adjustments; keep it conservative and report
+-	// the type name regardless. We attempt what() only when offset 0 looks
+-	// safe per CatchableType properties.
+-	const char* what = nullptr;
+-	if (thrownObj && (ct->properties & 0x4) == 0) {
+-		// Try as std::exception. Catch any access violation just in case
+-		// the layout differs — vectored handlers must not throw.
+-		__try {
+-			const std::exception* ex = (const std::exception*)thrownObj;
+-			what = ex->what();
+-		} __except (EXCEPTION_EXECUTE_HANDLER) {
+-			what = nullptr;
+-		}
+-	}
+-	port_log("    C++ throw: type=\"%s\" thrown=%p%s%s\n",
++	// A non-virtual thrown object (including Intel driver msg_end)
++    // need not be an exception. Only call what() through a confirmed
++    // zero-offset std::exception base from the MSVC catch table.
++    const char* what = nullptr;
++    for (int i = 0; thrownObj && i < cta->nCatchableTypes; ++i) {
++        auto* base = (const PortMsvcCatchableType*)
++                     (imgBase + (uint32_t)cta->arrayOfCatchableTypes[i]);
++        auto* type = (const std::type_info*)(imgBase + (uint32_t)base->pType);
++        if (*type == typeid(std::exception) && base->thisDisplacement.mdisp == 0 &&
++            (base->properties & 0x4) == 0) {
++            what = static_cast<const std::exception*>(thrownObj)->what();
++            break;
++        }
++    }
++    port_log("    C++ throw: type=\"%s\" thrown=%p%s%s\n",
+ 	         tname, thrownObj,
+ 	         what ? " what=" : "",
+ 	         what ? what     : "");
+@@ -1412,7 +1411,56 @@ int main(int argc, char* argv[]) {
+ 		PortPushFrame();
+ 		frame++;
+ 
+-		if (!firstRunHintShown && frame == 60) {
++		#if defined(_WIN32) && !defined(BATTLESHIP_UWP)
++        if (frame == 320 && std::getenv("SSB64_SMOKE_RAW") && std::getenv("SSB64_SMOKE_VS")) {
++            auto& slots = Ship::LocalKeyboards::Instance();
++            auto deck = sContext->GetControlDeck();
++            bool ok = slots.Active() && slots.Next() == 1;
++            for (int i = 1; i <= 6; ++i) {
++                slots.Key(i, Ship::LUS_KB_W, true);
++                slots.Key(i, Ship::LUS_KB_W, false);
++                ok &= slots.Next() == i % 6 + (i == 6 ? 0 : 1);
++            }
++            static OSContPad samples[MAXCONTROLLERS];
++            for (int i = 0; i < 6; ++i) {
++                for (auto& pad : samples) pad = {};
++                slots.Key(i+1, Ship::LUS_KB_X, true);
++                deck->WriteToPad(samples);
++                for (int j = 0; j < 6; ++j)
++                    ok &= bool(samples[j].button & BTN_A) == (j == i);
++                slots.Key(i+1, Ship::LUS_KB_X, false);
++            }
++            slots.Remove(5);
++            ok &= slots.Next() == 5;
++            slots.Key(7, Ship::LUS_KB_X, true);
++            slots.Key(7, Ship::LUS_KB_X, false);
++            ok &= slots.Next() == 0;
++            port_log("raw keyboard synthetic routing %s\n", ok ? "PASS" : "FAIL");
++        }
++#endif
++        // Feed a sequence through the same keyboard dispatch as Fast3dWindow.
++        // Read every port for each key to catch duplicate mappings too.
++        if (frame == 500 && std::getenv("SSB64_SMOKE_VS")) {
++            if (const char* keys = std::getenv("SSB64_SMOKE_KEYS")) {
++                auto deck = sContext->GetControlDeck();
++                while (*keys) {
++                    char* end = nullptr;
++                    long key = std::strtol(keys, &end, 10);
++                    if (end == keys || key <= 0 || key >= Ship::LUS_KB_MAX) break;
++                    auto code = static_cast<Ship::KbScancode>(key);
++                    deck->ProcessKeyboardEvent(Ship::LUS_KB_EVENT_KEY_DOWN, code);
++                    for (int i = 0; i < MAXCONTROLLERS; ++i) {
++                        OSContPad pad{};
++                        deck->GetControllerByPort(i)->ReadToPad(&pad);
++                        port_log("keytest %ld %d %u %d %d\n", key, i, unsigned(pad.button),
++                                 int(pad.stick_x), int(pad.stick_y));
++                    }
++                    deck->ProcessKeyboardEvent(Ship::LUS_KB_EVENT_KEY_UP, code);
++                    keys = *end == ',' ? end + 1 : end;
++                }
++            }
++        }
++        if (!firstRunHintShown && frame == 60) {
+ 			auto cv = sContext->GetConsoleVariables();
+ 			if (cv && cv->GetInteger("gFirstRunHintShown", 0) == 0) {
+ 				cv->SetInteger("gFirstRunHintShown", 1);
+diff --git a/scripts/keyboard6.py b/scripts/keyboard6.py
+new file mode 100644
+index 0000000..05bce82
+--- /dev/null
++++ b/scripts/keyboard6.py
+@@ -0,0 +1,61 @@
++"""Install non-overlapping US keyboard bindings into the local Release build only.
++
++Close the game first. A timestamped backup preserves the previous settings.
++Gamepad mappings and save data are left alone.
++"""
++import json
++from pathlib import Path
++import shutil
++import time
++
++# libultraship KeyboardScancodes.h, left/right/up/down, A/B/Z/R/C-Up/Start
++KEYS = [
++    (30,32,17,31, 45,46,44,18,16,57),       # A D W S  X C Z E Q Space
++    (36,38,23,37, 50,51,49,24,22,28),       # J L I K  M , N O U Enter
++    (33,35,20,34, 47,48,19,21,52,53),       # F H T G  V B R Y . /
++    (331,333,328,336, 39,40,25,26,27,14),   # arrows   ; ' P [ ] Backspace
++    (75,77,72,76, 79,80,81,71,73,82),       # keypad   4 6 8 5  1 2 3 7 9 0
++    (2,5,3,4, 8,9,10,11,12,13),             # top row  1 4 2 3  7 8 9 0 - =
++]
++assert len(set(sum(KEYS, ()))) == 60
++
++
++def install(path):
++    data = json.loads(path.read_text(encoding="utf-8-sig"))
++    deck = data["CVars"]["gControllers"]
++    for i, keys in enumerate(KEYS):
++        port = deck[f"Port{i+1}"]
++        for section, mappings in (("Buttons","ButtonMappings"), ("LeftStick","AxisDirectionMappings"),
++                                  ("RightStick","AxisDirectionMappings")):
++            for key, value in port.get(section, {}).items():
++                if not key.endswith("MappingIds"):
++                    continue
++                keep = []
++                for ident in value.split(","):
++                    if ident and "-KB" in ident:
++                        deck[mappings].pop(ident, None)
++                    elif ident:
++                        keep.append(ident + ",")
++                port[section][key] = "".join(keep)
++        for axis, name in enumerate(("Left","Right","Up","Down")):
++            ident = f"P{i}-S0-D{axis}-KB{keys[axis]}"
++            deck["AxisDirectionMappings"][ident] = dict(
++                AxisDirectionMappingClass="KeyboardKeyToAxisDirectionMapping",
++                Direction=axis, KeyboardScancode=keys[axis], Stick=0)
++            port["LeftStick"][name+"AxisDirectionMappingIds"] += ident+","
++        for mask, code in zip((32768,16384,8192,16,8,4096), keys[4:]):
++            ident = f"P{i}-B{mask}-KB{code}"
++            deck["ButtonMappings"][ident] = dict(
++                ButtonMappingClass="KeyboardKeyToButtonMapping", Bitmask=mask, KeyboardScancode=code)
++            port["Buttons"][str(mask)+"ButtonMappingIds"] += ident+","
++        port["HasConfig"] = 1
++    backup = path.with_suffix(f".{time.time_ns()}.bak")
++    shutil.copy2(path, backup)
++    tmp = path.with_suffix(".keyboard.tmp")
++    tmp.write_text(json.dumps(data, indent=4), encoding="utf8")
++    tmp.replace(path)
++    print("Saved previous settings to", backup)
++
++
++if __name__ == "__main__":
++    install(Path(__file__).resolve().parents[1]/"build/us/Release/BattleShip.cfg.json")
+diff --git a/scripts/smoke6.py b/scripts/smoke6.py
+new file mode 100644
+index 0000000..ab87e90
+--- /dev/null
++++ b/scripts/smoke6.py
+@@ -0,0 +1,88 @@
++"""Run from the checkout with python scripts/smoke6.py [--seconds 30] [--players 4]."""
++import argparse
++import os
++from pathlib import Path
++import re
++import subprocess
++import time
++
++STAGES = dict(DreamLand=6, PeachsCastle=0, Hyrule=4, CongoJungle=2,
++              SectorZ=1, SaffronCity=7, YoshisIsland=5, PlanetZebes=3, MushroomKingdom=8,
++              MetaCrystal=13, Battlefield=14, FinalDestination=16)
++root = Path(__file__).resolve().parents[1]
++parser = argparse.ArgumentParser()
++parser.add_argument("--stage", choices=STAGES, action="append")
++parser.add_argument("--all", action="store_true", help="all twelve VS maps")
++parser.add_argument("--seconds", type=int, default=30)
++parser.add_argument("--players", type=int, choices=(2,3,4,5,6), default=6)
++parser.add_argument("--baseline", action="store_true")
++parser.add_argument("--teams", type=int, choices=(0,2,3), default=0)
++parser.add_argument("--stock", action="store_true")
++parser.add_argument("--humans", action="store_true")
++parser.add_argument("--respawn", action="store_true", help="force all fighters to lose a stock and verify recovery")
++parser.add_argument("--picker", action="store_true", help="use configured P5 and P6 alongside four test slots")
++parser.add_argument("--raw", action="store_true", help="test six synthetic devices with the shipped Port 1 layout")
++parser.add_argument("--finish", action="store_true", help="force single-stock eliminations, leaving P1")
++args = parser.parse_args()
++if args.raw and (args.seconds < 7 or args.baseline or args.players != 6):
++    parser.error("--raw requires six slots and at least 7 seconds")
++if args.finish:
++    if args.baseline or args.respawn or args.teams or args.seconds < 20:
++        parser.error("--finish needs a free-for-all of at least 20 seconds without --respawn")
++    args.stock = args.humans = True
++if args.respawn and (args.baseline or args.seconds < 18):
++    parser.error("--respawn requires a VS match lasting at least 18 seconds")
++exe = root / "build/us/Release/BattleShip.exe"
++log = Path(os.environ["APPDATA"]) / "BattleShip/ssb64.log"
++frames = max(args.seconds, 2)*60
++out = root / "build" / time.strftime("test-%Y%m%d-%H%M%S")
++failed = False
++for stage in (["baseline"] if args.baseline else args.stage or (list(STAGES) if args.all else list(STAGES)[:7])):
++    dest = out / stage
++    dest.mkdir(parents=True)
++    env = dict(os.environ, SSB64_MAX_FRAMES=str(frames), SSB64_SCREENSHOT_DIR=str(dest),
++               SSB64_SCREENSHOT_FRAMES=f"{frames//3},{frames*2//3},{frames-5}")
++    if not args.baseline:
++        env.update(SSB64_SMOKE_VS=str(STAGES[stage]), SSB64_SMOKE_PLAYERS=str(4 if args.picker else args.players),
++                   SSB64_SMOKE_TEAMS=str(args.teams), SSB64_SMOKE_STOCK=str(int(args.stock)),
++                   SSB64_SMOKE_HUMANS=str(int(args.humans)))
++    if args.raw:
++        env["SSB64_SMOKE_RAW"] = "1"
++    if args.finish:
++        env["SSB64_SMOKE_FINISH"] = "1"
++    if args.picker:
++        env["SSB64_SMOKE_PICKER"] = "1"
++    if args.respawn:
++        env["SSB64_SMOKE_RESPAWN"] = "1"
++    dumps = set(exe.parent.glob("*.dmp"))
++    start = time.time()
++    try:
++        code = subprocess.run([str(exe)], cwd=exe.parent, env=env, timeout=90+args.seconds*3).returncode
++    except subprocess.TimeoutExpired:
++        code = "timeout"
++    data = log.read_bytes() if log.exists() and log.stat().st_mtime >= start-1 else b""
++    (dest/"game.log").write_bytes(data)
++    shots = list(dest.glob("*.png"))
++    # Driver threads use caught C++ exceptions for normal teardown. Keep checking AVs and dumps everywhere.
++    errors = re.findall(rb"(?im)^.*(?:SIGSEGV|unhandled exception|VECTORED EXCEPTION|assertion failed).*$", data)
++    errors += re.findall(rb"(?im)^.*C\+\+ THROW.*$", data.split(b"PortGameShutdown returned")[0])
++    if not args.baseline:
++        starts = re.findall(rb"start P(\d+) x=(-?\d+) y=(-?\d+)", data)[:args.players]
++        if len({(x,y) for _,x,y in starts}) != args.players:
++            errors.append("missing or duplicate start")
++    if args.respawn:
++        events = re.findall(rb"respawn tick=(\d+) player=(\d+) halo=(\d+)", data)
++        for slot in range(1, args.players+1):
++            ticks = [(int(t), int(h)) for t,p,h in events if int(p) == slot]
++            if not any(h and 60 < t < 240 for t,h in ticks) or not any(not h and t >= 270 for t,h in ticks):
++                errors.append(f"P{slot} failed respawn cycle")
++    if args.raw and b"raw keyboard synthetic routing PASS" not in data:
++        errors.append("raw routing failed")
++    if args.finish and b"entering scene 24" not in data:
++        errors.append("missing results")
++    new = set(exe.parent.glob("*.dmp"))-dumps
++    ok = (code == 0 and b"main loop exited cleanly" in data and len(shots)==3 and not new and not errors
++          and (args.baseline or f"smoke stage={STAGES[stage]} players={args.players}".encode() in data))
++    failed |= not ok
++    print(dest, "PASS" if ok else "FAIL", code, len(shots), new, errors[:1], flush=True)
++raise SystemExit(int(failed))
+diff --git a/scripts/test_keyboard6.py b/scripts/test_keyboard6.py
+new file mode 100644
+index 0000000..c1f5483
+--- /dev/null
++++ b/scripts/test_keyboard6.py
+@@ -0,0 +1,29 @@
++"""Exercise every keyboard binding in the shared US preset without physical devices."""
++from keyboard6 import KEYS
++from pathlib import Path
++import os
++import subprocess
++import sys
++
++root = Path(__file__).resolve().parents[1]
++env = dict(os.environ, SSB64_SMOKE_KEYS=",".join(map(str, sum(KEYS, ()))))
++subprocess.run([sys.executable, "scripts/smoke6.py", "--humans", "--stage", "DreamLand",
++                "--seconds", "12"], cwd=root, env=env, check=True)
++log = max((root/"build").glob("test-*/DreamLand/game.log"), key=lambda p:p.stat().st_mtime)
++samples = {}
++for line in log.read_text(errors="replace").splitlines():
++    if line.startswith("keytest "):
++        key, port, mask, x, y = map(int, line.split()[1:])
++        samples[key, port] = (mask, (x > 0)-(x < 0), (y > 0)-(y < 0))
++expected = [(0,-1,0),(0,1,0),(0,0,1),(0,0,-1)] + [(m,0,0) for m in (32768,16384,8192,16,8,4096)]
++errors = []
++for owner, row in enumerate(KEYS):
++    for key, action in zip(row, expected):
++        for port in range(6):
++            want = action if owner == port else (0,0,0)
++            got = samples.get((key, port))
++            if got != want:
++                errors.append((key, port+1, want, got))
++if errors:
++    raise SystemExit(f"{len(errors)} routing errors (key, port, expected, actual): {errors[:12]}")
++print("60 keys passed on six ports, including 300 cross-port checks")

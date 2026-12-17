@@ -1,0 +1,275 @@
+diff --git a/include/libultraship/libultra/os.h b/include/libultraship/libultra/os.h
+index bd11553a..2b02f92f 100644
+--- a/include/libultraship/libultra/os.h
++++ b/include/libultraship/libultra/os.h
+@@ -10,11 +10,7 @@
+ #include "pi.h"
+ #include "vi.h"
+ 
+-#ifndef _HW_VERSION_1
+-#define MAXCONTROLLERS 4
+-#else
+ #define MAXCONTROLLERS 6
+-#endif
+ 
+ /* controller errors */
+ #define CONT_NO_RESPONSE_ERROR 0x8
+diff --git a/include/ship/controller/LocalKeyboards.h b/include/ship/controller/LocalKeyboards.h
+new file mode 100644
+index 00000000..7ff2444a
+--- /dev/null
++++ b/include/ship/controller/LocalKeyboards.h
+@@ -0,0 +1,93 @@
++#pragma once
++#include <array>
++#include <cstdint>
++#include <mutex>
++#include <unordered_map>
++#include <unordered_set>
++
++namespace Ship {
++// Transient foreground keyboard state. No names, device IDs or typed input
++// are persisted. Only keys bound to controller actions are held.
++class LocalKeyboards {
++  public:
++    using Layout = std::unordered_map<int, uint32_t>;
++    static LocalKeyboards& Instance() {
++        static LocalKeyboards state;
++        return state;
++    }
++    void Begin(Layout keys) {
++        std::lock_guard lock(mutex);
++        slots = {};
++        layout = std::move(keys);
++        active = claiming = !layout.empty();
++    }
++    void Stop() { Begin({}); }
++    bool Active() {
++        std::lock_guard lock(mutex);
++        return active;
++    }
++    int Next() {
++        std::lock_guard lock(mutex);
++        return claiming ? Empty() + 1 : 0;
++    }
++    void Release() {
++        std::lock_guard lock(mutex);
++        for (auto& slot : slots) {
++            slot.held.clear();
++            slot.claimKey = 0;
++        }
++    }
++    void Remove(uintptr_t device) {
++        std::lock_guard lock(mutex);
++        if (!active || !device) return;
++        for (auto& slot : slots) {
++            if (slot.device != device) continue;
++            slot = {};
++            claiming = true;
++            for (auto& other : slots) other.held.clear();
++        }
++    }
++    void Key(uintptr_t device, int code, bool down) {
++        std::lock_guard lock(mutex);
++        if (!active || !device || code <= 1 || code == 255) return;
++        for (auto& slot : slots) {
++            if (slot.device != device) continue;
++            if (!down) {
++                slot.held.erase(code);
++                if (slot.claimKey == code) slot.claimKey = 0;
++            } else if (!claiming && !slot.claimKey && layout.count(code)) {
++                slot.held.insert(code);
++            }
++            return;
++        }
++        if (down && claiming) {
++            auto& slot = slots[Empty()];
++            slot.device = device;
++            slot.claimKey = code;
++            claiming = Empty() >= 0;
++        }
++    }
++    uint32_t Actions(int port) {
++        std::lock_guard lock(mutex);
++        if (!active || claiming || port < 0 || port >= int(slots.size())) return 0;
++        uint32_t mask = 0;
++        for (auto code : slots[port].held) mask |= layout.at(code);
++        return mask;
++    }
++  private:
++    struct Slot {
++        uintptr_t device = 0;
++        int claimKey = 0;
++        std::unordered_set<int> held;
++    };
++    int Empty() const {
++        for (int i = 0; i < int(slots.size()); ++i) if (!slots[i].device) return i;
++        return -1;
++    }
++    std::mutex mutex;
++    std::array<Slot, 6> slots{};
++    Layout layout;
++    bool active = false;
++    bool claiming = false;
++};
++} // namespace Ship
+diff --git a/include/ship/controller/controldevice/controller/mapping/keyboard/KeyboardKeyToAnyMapping.h b/include/ship/controller/controldevice/controller/mapping/keyboard/KeyboardKeyToAnyMapping.h
+index e3ccb467..1e1f73f0 100644
+--- a/include/ship/controller/controldevice/controller/mapping/keyboard/KeyboardKeyToAnyMapping.h
++++ b/include/ship/controller/controldevice/controller/mapping/keyboard/KeyboardKeyToAnyMapping.h
+@@ -8,6 +8,7 @@ class KeyboardKeyToAnyMapping : virtual public ControllerInputMapping {
+   public:
+     KeyboardKeyToAnyMapping(KbScancode scancode);
+     virtual ~KeyboardKeyToAnyMapping();
++    KbScancode GetScancode() const { return mKeyboardScancode; }
+     bool ProcessKeyboardEvent(KbEventType eventType, KbScancode scancode);
+     std::string GetPhysicalDeviceName() override;
+     std::string GetPhysicalInputName() override;
+diff --git a/src/fast/backends/gfx_dxgi.cpp b/src/fast/backends/gfx_dxgi.cpp
+index dc6d9378..9ae8057e 100644
+--- a/src/fast/backends/gfx_dxgi.cpp
++++ b/src/fast/backends/gfx_dxgi.cpp
+@@ -7,6 +7,7 @@
+ #include <set>
+ #include <string>
+ 
++#include "ship/controller/LocalKeyboards.h"
+ #include <windows.h>
+ #include <windowsx.h> // GET_X_LPARAM(), GET_Y_LPARAM()
+ #include <wrl/client.h>
+@@ -472,7 +473,30 @@ static LRESULT CALLBACK gfx_dxgi_wnd_proc(HWND h_wnd, UINT message, WPARAM w_par
+             self->mMouseWheel[1] = GET_WHEEL_DELTA_WPARAM(w_param) / WHEEL_DELTA;
+             break;
+ #ifndef _UWP
++        case WM_INPUT_DEVICE_CHANGE:
++            if (w_param == GIDC_REMOVAL) Ship::LocalKeyboards::Instance().Remove(uintptr_t(l_param));
++            break;
+         case WM_INPUT: {
++            auto& keyboards = Ship::LocalKeyboards::Instance();
++            if (keyboards.Active()) {
++                // Read individual messages. The buffered mouse path drains
++                // the whole queue and would discard other keyboards' events.
++                RAWINPUT event{};
++                UINT size = sizeof(event);
++                if (self->mInFocus && GetRawInputData((HRAWINPUT)l_param, RID_INPUT, &event, &size,
++                                                      sizeof(RAWINPUTHEADER)) != UINT(-1)) {
++                    if (event.header.dwType == RIM_TYPEKEYBOARD) {
++                        auto& key = event.data.keyboard;
++                        int scan = key.MakeCode | ((key.Flags & RI_KEY_E0) ? 0x100 : 0);
++                        keyboards.Key(reinterpret_cast<uintptr_t>(event.header.hDevice), scan,
++                                      !(key.Flags & RI_KEY_BREAK));
++                    } else if (event.header.dwType == RIM_TYPEMOUSE && self->mIsMouseCaptured) {
++                        self->mRawMouseDeltaBuf.x += event.data.mouse.lLastX;
++                        self->mRawMouseDeltaBuf.y += event.data.mouse.lLastY;
++                    }
++                }
++                return DefWindowProcW(h_wnd, message, w_param, l_param);
++            }
+             // At this point the top most message should already be off the queue.
+             // So we don't need to get it all, if mouse isn't captured.
+             if (self->mIsMouseCaptured && self->mInFocus) {
+@@ -520,6 +544,7 @@ static LRESULT CALLBACK gfx_dxgi_wnd_proc(HWND h_wnd, UINT message, WPARAM w_par
+             break;
+         }
+         case WM_KILLFOCUS: {
++            Ship::LocalKeyboards::Instance().Release();
+             if (!Ship::Context::GetInstance()->GetConsoleVariables()->GetInteger(CVAR_ALLOW_BACKGROUND_INPUTS, 1)) {
+                 ControllerBlockGameInput(ALLOW_BACKGROUND_INPUTS_BLOCK_ID);
+             }
+diff --git a/src/libultraship/controller/controldeck/ControlDeck.cpp b/src/libultraship/controller/controldeck/ControlDeck.cpp
+index c7c96f63..4c2316fc 100644
+--- a/src/libultraship/controller/controldeck/ControlDeck.cpp
++++ b/src/libultraship/controller/controldeck/ControlDeck.cpp
+@@ -1,5 +1,6 @@
+ #include "libultraship/controller/controldeck/ControlDeck.h"
+ 
++#include "ship/controller/LocalKeyboards.h"
+ #include "ship/Context.h"
+ #include "libultraship/controller/controldevice/controller/Controller.h"
+ #include "libultraship/controller/controldevice/controller/mapping/ControllerDefaultMappings.h"
+@@ -62,12 +63,23 @@ void ControlDeck::WriteToOSContPad(OSContPad* pad) {
+     }
+ 
+     mPads = pad;
++    auto& keyboards = Ship::LocalKeyboards::Instance();
++    bool separate = keyboards.Active() && !KeyboardGameInputBlocked();
+ 
+     for (size_t i = 0; i < mPorts.size(); i++) {
+         const std::shared_ptr<Ship::Controller> controller = mPorts[i]->GetConnectedController();
+ 
+         if (controller != nullptr) {
+             controller->ReadToPad(&pad[i]);
++            if (separate) {
++                uint32_t bits = keyboards.Actions(static_cast<int>(i));
++                pad[i].button |= bits & 0xffffu;
++                int x = int(bool(bits & BTN_STICKRIGHT)) - int(bool(bits & BTN_STICKLEFT));
++                int y = int(bool(bits & BTN_STICKUP)) - int(bool(bits & BTN_STICKDOWN));
++                int magnitude = (x && y) ? 69 : 85;
++                if (x) pad[i].stick_x = x * magnitude;
++                if (y) pad[i].stick_y = y * magnitude;
++            }
+         }
+     }
+ }
+diff --git a/src/ship/controller/controldeck/ControlDeck.cpp b/src/ship/controller/controldeck/ControlDeck.cpp
+index 91fbb009..61bb2508 100644
+--- a/src/ship/controller/controldeck/ControlDeck.cpp
++++ b/src/ship/controller/controldeck/ControlDeck.cpp
+@@ -1,5 +1,6 @@
+ #include "ship/controller/controldeck/ControlDeck.h"
+ 
++#include "ship/controller/LocalKeyboards.h"
+ #include "ship/Context.h"
+ #include "ship/controller/controldevice/controller/Controller.h"
+ #include "ship/controller/controldevice/controller/mapping/raphnet/RaphnetRumbleMapping.h"
+@@ -257,6 +258,7 @@ void ControlDeck::Init(uint8_t* controllerBits) {
+ }
+ 
+ bool ControlDeck::ProcessKeyboardEvent(KbEventType eventType, KbScancode scancode) {
++    if (eventType != LUS_KB_EVENT_ALL_KEYS_UP && LocalKeyboards::Instance().Active()) return false;
+     bool result = false;
+     for (auto port : mPorts) {
+         auto controller = port->GetConnectedController();
+diff --git a/src/ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.cpp b/src/ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.cpp
+index d725dc1f..e7a7ae75 100644
+--- a/src/ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.cpp
++++ b/src/ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.cpp
+@@ -1,3 +1,4 @@
++#include <libultraship/libultra/os.h>
+ #include "ship/controller/physicaldevice/ConnectedPhysicalDeviceManager.h"
+ #include <spdlog/spdlog.h>
+ 
+@@ -168,13 +169,13 @@ void ConnectedPhysicalDeviceManager::RefreshConnectedSDLGamepads() {
+     // types. Insert into every port's ignore set first so the occupancy
+     // scan below doesn't see the pad we're currently placing.
+     for (int32_t newId : newInstanceIds) {
+-        for (uint8_t port = 0; port < 4; port++) {
++        for (uint8_t port = 0; port < MAXCONTROLLERS; port++) {
+             mIgnoredInstanceIds[port].insert(newId);
+         }
+     }
+     for (int32_t newId : newInstanceIds) {
+         uint8_t freePort = UINT8_MAX;
+-        for (uint8_t port = 0; port < 4; port++) {
++        for (uint8_t port = 0; port < MAXCONTROLLERS; port++) {
+             bool occupied = false;
+             for (const auto& [instanceId, gamepad] : mConnectedSDLGamepads) {
+                 if (!mIgnoredInstanceIds[port].contains(instanceId)) {
+diff --git a/src/ship/window/gui/InputEditorWindow.cpp b/src/ship/window/gui/InputEditorWindow.cpp
+index 1f2070f0..1b827e45 100644
+--- a/src/ship/window/gui/InputEditorWindow.cpp
++++ b/src/ship/window/gui/InputEditorWindow.cpp
+@@ -1,3 +1,4 @@
++#include <libultraship/libultra/os.h>
+ #include "ship/window/gui/InputEditorWindow.h"
+ #include "ship/Context.h"
+ #include "ship/window/gui/Gui.h"
+@@ -1570,7 +1571,7 @@ void InputEditorWindow::DrawSetDefaultsButton(uint8_t portIndex) {
+ 
+ void InputEditorWindow::DrawElement() {
+     ImGui::BeginTabBar("##ControllerConfigPortTabs");
+-    for (uint8_t i = 0; i < 4; i++) {
++    for (uint8_t i = 0; i < MAXCONTROLLERS; i++) {
+         DrawPortTab(i);
+     }
+     ImGui::EndTabBar();

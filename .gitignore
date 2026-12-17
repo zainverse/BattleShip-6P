@@ -1,0 +1,10 @@
+/src/
+__pycache__/
+*.z64
+*.n64
+*.v64
+*.o2r
+*.bin
+*.zip
+*.exe
+*.cfg.json
